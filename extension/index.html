@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tab Out</title>
 
+  <!-- Favicon: white broom on a transparent background, so the new-tab page
+       stands out from other tabs in the strip. -->
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/icon48.png">
+
   <!-- Fonts: Newsreader (headings/numbers) + DM Sans (body) — self-hosted under
        fonts/ so no request ever leaves the browser (keeps the "100% local" promise). -->
   <link rel="stylesheet" href="fonts/fonts.css">
@@ -25,6 +30,17 @@
       <h1 id="greeting"></h1>
       <!-- "Friday, April 4, 2026" — written by getDateDisplay() in app.js -->
       <div class="date" id="dateDisplay"></div>
+    </div>
+    <!-- Global stats, top-right — populated by app.js -->
+    <div class="header-stats">
+      <div class="stat">
+        <div class="stat-num" id="statTabs">—</div>
+        <div class="stat-label">Open tabs</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" id="statClosed">—</div>
+        <div class="stat-label">Tabs closed</div>
+      </div>
     </div>
   </header>
 
@@ -100,12 +116,6 @@
        FOOTER — global stats + refresh control
        ================================================================ -->
   <footer>
-    <div class="footer-stats">
-      <div class="stat">
-        <div class="stat-num" id="statTabs">—</div>
-        <div class="stat-label">Open tabs</div>
-      </div>
-    </div>
     <div class="last-refresh">
       <span style="color: var(--muted); font-size: 11px;"><a href="https://github.com/zarazhangrui/tab-out" target="_top" style="color: var(--muted); text-decoration: underline; text-underline-offset: 2px;">Tab Out</a> by <a href="https://x.com/zarazhangrui" target="_top" style="color: var(--muted); text-decoration: underline; text-underline-offset: 2px;">Zara</a></span>
     </div>

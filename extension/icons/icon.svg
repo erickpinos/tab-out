@@ -1,14 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- Rounded rectangle background in amber -->
-  <rect x="4" y="4" width="120" height="120" rx="24" ry="24" fill="#c8713a"/>
-  <!-- White "M" letter centered -->
-  <text
-    x="64"
-    y="90"
-    font-family="Georgia, serif"
-    font-size="80"
-    font-weight="bold"
-    fill="white"
-    text-anchor="middle"
-  >M</text>
+  <!-- White broom on a transparent background. Handle sweeps from the
+       top-right down to the bristle head at the lower-left. -->
+  <g fill="#ffffff" stroke="#ffffff" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Handle -->
+    <line x1="100" y1="22" x2="62" y2="62" stroke-width="11" fill="none"/>
+    <!-- Binding band where the handle meets the bristles -->
+    <rect x="50" y="52" width="26" height="11" rx="5" transform="rotate(-46 63 57)"/>
+    <!-- Bristle head: narrow neck fanning out to a notched (bristly) bottom -->
+    <path d="M55 60
+             L73 60
+             L93 101
+             L84 90 L79 104 L69 92 L63 106 L53 93 L47 107 L37 94 L30 108
+             Z"/>
+  </g>
 </svg>

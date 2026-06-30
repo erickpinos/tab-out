@@ -90,7 +90,10 @@ async function closeTabsByUrls(urls) {
     })
     .map(tab => tab.id);
 
-  if (toClose.length > 0) await chrome.tabs.remove(toClose);
+  if (toClose.length > 0) {
+    await chrome.tabs.remove(toClose);
+    await bumpClosedCount(toClose.length);
+  }
   await fetchOpenTabs();
 }
 
@@ -105,7 +108,10 @@ async function closeTabsExact(urls) {
   const urlSet = new Set(urls);
   const allTabs = await chrome.tabs.query({});
   const toClose = allTabs.filter(t => urlSet.has(t.url)).map(t => t.id);
-  if (toClose.length > 0) await chrome.tabs.remove(toClose);
+  if (toClose.length > 0) {
+    await chrome.tabs.remove(toClose);
+    await bumpClosedCount(toClose.length);
+  }
   await fetchOpenTabs();
 }
 
@@ -165,7 +171,10 @@ async function closeDuplicateTabs(urls, keepOne = true) {
     }
   }
 
-  if (toClose.length > 0) await chrome.tabs.remove(toClose);
+  if (toClose.length > 0) {
+    await chrome.tabs.remove(toClose);
+    await bumpClosedCount(toClose.length);
+  }
   await fetchOpenTabs();
 }
 
@@ -193,7 +202,10 @@ async function closeTabOutDupes() {
     tabOutTabs.find(t => t.active) ||
     tabOutTabs[0];
   const toClose = tabOutTabs.filter(t => t.id !== keep.id).map(t => t.id);
-  if (toClose.length > 0) await chrome.tabs.remove(toClose);
+  if (toClose.length > 0) {
+    await chrome.tabs.remove(toClose);
+    await bumpClosedCount(toClose.length);
+  }
   await fetchOpenTabs();
 }
 
@@ -280,6 +292,57 @@ async function dismissSavedTab(id) {
   if (tab) {
     tab.dismissed = true;
     await chrome.storage.local.set({ deferred });
+  }
+}
+
+
+/* ----------------------------------------------------------------
+   CLOSED-TABS COUNTER — chrome.storage.local
+
+   A persistent lifetime tally of how many tabs you've closed through
+   Tab Out. Stored under the "closedCount" key so it survives browser
+   restarts. Every close path funnels through bumpClosedCount().
+   ---------------------------------------------------------------- */
+
+/**
+ * bumpClosedCount(n)
+ *
+ * Adds n to the persistent closed-tabs tally and refreshes the footer stat.
+ * No-op for n < 1 so callers can pass a raw count without guarding.
+ */
+async function bumpClosedCount(n) {
+  if (!n || n < 1) return;
+  try {
+    const { closedCount = 0 } = await chrome.storage.local.get('closedCount');
+    const next = closedCount + n;
+    await chrome.storage.local.set({ closedCount: next });
+    updateClosedStat(next);
+  } catch (err) {
+    console.warn('[tab-out] Could not update closed count:', err);
+  }
+}
+
+/**
+ * updateClosedStat(n)
+ *
+ * Writes the given number into the footer "Tabs closed" stat.
+ */
+function updateClosedStat(n) {
+  const el = document.getElementById('statClosed');
+  if (el) el.textContent = n;
+}
+
+/**
+ * loadClosedCount()
+ *
+ * Reads the stored lifetime tally and paints it into the footer.
+ */
+async function loadClosedCount() {
+  try {
+    const { closedCount = 0 } = await chrome.storage.local.get('closedCount');
+    updateClosedStat(closedCount);
+  } catch {
+    updateClosedStat(0);
   }
 }
 
@@ -528,6 +591,49 @@ function checkAndShowEmptyState() {
 
   const countEl = document.getElementById('openTabsSectionCount');
   if (countEl) countEl.textContent = '0 domains';
+}
+
+/**
+ * setCardTabCount(card, count)
+ *
+ * Keeps a domain card's three count displays in sync after a single tab is
+ * closed (or saved) from inside it: the "N tabs open" badge, the
+ * "Close all N tabs" button, and the big number in the card's meta column.
+ * Without this they stayed frozen at the original count until a full refresh,
+ * even though the footer total updated immediately.
+ */
+function setCardTabCount(card, count) {
+  if (!card) return;
+  const n = Math.max(0, count);
+  const plural = n !== 1 ? 's' : '';
+
+  // "N tabs open" badge — skip the duplicates badge, which shares the class.
+  card.querySelectorAll('.open-tabs-badge').forEach(b => {
+    if (/tab.*open/i.test(b.textContent)) {
+      b.innerHTML = `${ICONS.tabs}\n    ${n} tab${plural} open`;
+    }
+  });
+
+  // "Close all N tabs" button label.
+  const closeBtn = card.querySelector('[data-action="close-domain-tabs"]');
+  if (closeBtn) closeBtn.innerHTML = `${ICONS.close}\n      Close all ${n} tab${plural}`;
+
+  // Big number in the card's meta column.
+  const metaNum = card.querySelector('.mission-page-count');
+  if (metaNum) metaNum.textContent = n;
+}
+
+/**
+ * decrementCardTabCount(card, by)
+ *
+ * Reads the card's current meta count and lowers all of its count displays
+ * by `by` (default 1).
+ */
+function decrementCardTabCount(card, by = 1) {
+  if (!card) return;
+  const metaNum = card.querySelector('.mission-page-count');
+  const current = metaNum ? parseInt(metaNum.textContent, 10) || 0 : 0;
+  setCardTabCount(card, current - by);
 }
 
 /**
@@ -1222,6 +1328,7 @@ async function renderStaticDashboard() {
   // --- Footer stats ---
   const statTabs = document.getElementById('statTabs');
   if (statTabs) statTabs.textContent = openTabs.length;
+  await loadClosedCount();
 
   // --- Check for duplicate Tab Out tabs ---
   checkTabOutDupes();
@@ -1254,6 +1361,9 @@ document.addEventListener('click', async (e) => {
   if (action === 'close-tabout-dupes') {
     await closeTabOutDupes();
     playCloseSound();
+    // Refresh the Open tabs total — closing Tab Out pages lowers it too.
+    const statTabsEl = document.getElementById('statTabs');
+    if (statTabsEl) statTabsEl.textContent = openTabs.length;
     const banner = document.getElementById('tabOutDupeBanner');
     if (banner) {
       banner.style.transition = 'opacity 0.4s';
@@ -1292,10 +1402,16 @@ document.addEventListener('click', async (e) => {
     // Close the tab in Chrome directly
     const allTabs = await chrome.tabs.query({});
     const match   = allTabs.find(t => t.url === tabUrl);
-    if (match) await chrome.tabs.remove(match.id);
+    if (match) {
+      await chrome.tabs.remove(match.id);
+      await bumpClosedCount(1);
+    }
     await fetchOpenTabs();
 
     playCloseSound();
+
+    // Keep the parent card's own counts in step with the footer total.
+    if (card) decrementCardTabCount(card, 1);
 
     // Animate the chip row out
     const chip = actionEl.closest('.page-chip');
@@ -1345,8 +1461,16 @@ document.addEventListener('click', async (e) => {
     // Close the tab in Chrome
     const allTabs = await chrome.tabs.query({});
     const match   = allTabs.find(t => t.url === tabUrl);
-    if (match) await chrome.tabs.remove(match.id);
+    if (match) {
+      await chrome.tabs.remove(match.id);
+      await bumpClosedCount(1);
+    }
     await fetchOpenTabs();
+
+    // Keep the card's counts and the footer total in step.
+    if (card) decrementCardTabCount(card, 1);
+    const statTabsEl = document.getElementById('statTabs');
+    if (statTabsEl) statTabsEl.textContent = openTabs.length;
 
     // Animate chip out
     const chip = actionEl.closest('.page-chip');
